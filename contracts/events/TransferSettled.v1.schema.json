@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://ledger-bench.example/contracts/events/TransferSettled.v1.schema.json",
   "title": "TransferSettled v1 (data)",
-  "description": "Stream: transfer. The rail paid out the beneficiary: DR CLEARING:<RAIL>:USD / CR SETTLEMENT:<RAIL>:USD. Touches no customer account, so the entry lives on the transfer stream.",
+  "description": "Stream: transfer. The rail paid out the beneficiary: DR CLEARING:<RAIL>:USD / CR SETTLEMENT:<RAIL>:USD. Touches no customer account, so the entry lives on the transfer stream. expected_return_at is present only for a scripted ACH return: 08:30 ET on the next business date after settlement.",
   "x-stream": "transfer",
   "x-schema-version": 1,
   "type": "object",
@@ -17,6 +17,9 @@
     },
     "entry": {
       "$ref": "common.schema.json#/$defs/entry"
+    },
+    "expected_return_at": {
+      "$ref": "common.schema.json#/$defs/timestamp"
     }
   }
 }

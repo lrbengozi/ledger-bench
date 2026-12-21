@@ -69,16 +69,19 @@
       ],
       "properties": {
         "correlation_id": {
-          "type": [
-            "string",
-            "null"
-          ]
+          "$ref": "common.schema.json#/$defs/uuid",
+          "description": "The command that wrote the event: one id per API command or per simulator transition."
         },
         "causation_id": {
-          "type": [
-            "string",
-            "null"
-          ]
+          "anyOf": [
+            {
+              "$ref": "common.schema.json#/$defs/uuid"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "null for API commands; for a simulator transition, the event_id of the transfer-stream event it follows from."
         },
         "idempotency_key": {
           "type": [
@@ -86,7 +89,8 @@
             "null"
           ],
           "minLength": 1,
-          "maxLength": 255
+          "maxLength": 255,
+          "description": "The request's Idempotency-Key; for simulator transitions the tick's key, or null when the demo auto-tick drove it."
         }
       }
     },

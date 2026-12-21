@@ -16,9 +16,9 @@
       "$ref": "common.schema.json#/$defs/uuid"
     },
     "reason": {
-      "type": "string",
-      "minLength": 1,
-      "description": "Value set not fixed by the map; see spec open questions."
+      "enum": [
+        "rail_rejected"
+      ]
     }
   }
 }

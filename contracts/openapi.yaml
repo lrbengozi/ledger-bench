@@ -1,12 +1,12 @@
 openapi: 3.1.0
 info:
   title: Ledger Lab API
-  version: 0.1.0-draft
+  version: 0.1.0
   summary: The shared contract both backends (ledger-py, ledger-py-rust) expose.
   description: |
     Money transfers on an event-sourced, double-entry ledger. USD only; rails
     `ACH_STANDARD` and `CARD_PUSH`. Draft contract: see `docs/spec.md` for the
-    rules behind it and its open questions.
+    rules behind it.
 
     **Money** is always `{"amount": <integer cents>, "currency": "USD"}`. Never floats.
 
@@ -17,8 +17,21 @@ info:
     status, a byte-identical body, the original `Location`, and
     `Idempotent-Replayed: true`. 2xx responses and business rejections
     (`insufficient-available-balance`, `daily-limit-exceeded`,
-    `amount-out-of-range`, `invalid-status-transition`) are stored; malformed
+    `amount-out-of-range`, `invalid-status-transition`, `clock-regression`)
+    are stored; malformed
     requests and 5xx are not. Keys are retained 24 h by the injected clock.
+
+    **References in a body** (`customer_id`, `account_id`) to a resource that
+    does not exist are 422 `validation-failed` with a pointer, not stored.
+    Path parameters that do not exist are 404 `not-found`.
+
+    **Card numbers** are accepted in full and stored on events (fictional data);
+    responses show only `card_last4`.
+
+    **CORS:** each backend allows the origins in `LEDGER_CORS_ORIGINS`
+    (default `http://localhost:5173`), allows the `Idempotency-Key` and
+    `Content-Type` request headers, and exposes `Idempotent-Replayed`,
+    `Location` and `Retry-After`.
 
     **Consistency:** command responses come from the write model. `GET`s read
     asynchronous projections and are eventually consistent.
@@ -84,7 +97,6 @@ paths:
             application/json:
               schema: {$ref: '#/components/schemas/Account'}
         '400': {$ref: '#/components/responses/BadRequest'}
-        '404': {$ref: '#/components/responses/NotFound'}
         '409': {$ref: '#/components/responses/Conflict'}
         '422': {$ref: '#/components/responses/Unprocessable'}
     get:
@@ -121,7 +133,7 @@ paths:
       tags: [deposits]
       operationId: receiveDeposit
       summary: Record an inbound ACH credit to a customer account (seeding, demos).
-      description: Posts at once, DR `SETTLEMENT:ACH:USD` / CR the customer account. No hold, no rail simulator.
+      description: Posts at once, DR `SETTLEMENT:ACH:USD` / CR the customer account. No hold, no rail simulator. The `ACH_STANDARD` amount limits apply (422 `amount-out-of-range`).
       parameters: [{$ref: '#/components/parameters/IdempotencyKey'}]
       requestBody:
         required: true
@@ -138,7 +150,6 @@ paths:
             application/json:
               schema: {$ref: '#/components/schemas/Deposit'}
         '400': {$ref: '#/components/responses/BadRequest'}
-        '404': {$ref: '#/components/responses/NotFound'}
         '409': {$ref: '#/components/responses/Conflict'}
         '422': {$ref: '#/components/responses/Unprocessable'}
 
@@ -187,7 +198,6 @@ paths:
             application/json:
               schema: {$ref: '#/components/schemas/Transfer'}
         '400': {$ref: '#/components/responses/BadRequest'}
-        '404': {$ref: '#/components/responses/NotFound'}
         '409': {$ref: '#/components/responses/Conflict'}
         '422': {$ref: '#/components/responses/Unprocessable'}
     get:
@@ -252,10 +262,11 @@ paths:
       operationId: tickRailSimulator
       summary: Advance the rail simulator (and, in demo/golden, the app clock) to `as_of`.
       description: |
-        Applies every transition due up to `as_of`, in time then transfer-id
-        order. In the `demo` and `golden` profiles the injected clock also
-        moves to `as_of`, forward only (409 otherwise). Returns 404 in the
-        `bench` profile.
+        Applies every transition due up to `as_of`, in due-time then
+        transfer-id order. Each resulting event's `occurred_at` is the
+        transition's due time, not `as_of`. In the `demo` and `golden`
+        profiles the injected clock also moves to `as_of`, forward only
+        (409 `clock-regression` otherwise). Returns 404 in the `bench` profile.
       parameters: [{$ref: '#/components/parameters/IdempotencyKey'}]
       requestBody:
         required: true
@@ -280,6 +291,10 @@ paths:
       tags: [admin]
       operationId: rebuildProjections
       summary: Start an asynchronous projection rebuild with the configured replay engine.
+      description: |
+        Runs in the backend's worker process (ADR 0006). One rebuild at a
+        time: while a job is queued or running, a new request gets 409
+        `rebuild-in-progress`, which is not stored for idempotent replay.
       parameters: [{$ref: '#/components/parameters/IdempotencyKey'}]
       requestBody:
         required: true
@@ -402,9 +417,10 @@ components:
           schema: {$ref: '#/components/schemas/Problem'}
     Conflict:
       description: |
-        `invalid-status-transition` (stored for replay), `idempotency-key-in-flight`
-        (with `Retry-After: 1`), or `concurrency-conflict` (after 3 server-side
-        optimistic-concurrency retries).
+        `invalid-status-transition` or `clock-regression` (stored for replay),
+        `idempotency-key-in-flight` (with `Retry-After: 1`),
+        `rebuild-in-progress` (not stored), or `concurrency-conflict` (after 3
+        server-side optimistic-concurrency retries).
       headers:
         Retry-After: {$ref: '#/components/headers/RetryAfter'}
       content:
@@ -566,6 +582,18 @@ components:
           type: string
           pattern: '^[0-9]{12,19}$'
           description: 'Scripted outcome: ending 0002 → rejected; anything else settles.'
+    CardBeneficiaryMasked:
+      type: object
+      additionalProperties: false
+      required: [name, card_last4]
+      properties:
+        name: {type: string}
+        card_last4: {type: string, pattern: '^[0-9]{4}$'}
+    BeneficiaryView:
+      description: A beneficiary as responses show it; card numbers are reduced to their last 4 digits.
+      oneOf:
+        - {$ref: '#/components/schemas/AchBeneficiary'}
+        - {$ref: '#/components/schemas/CardBeneficiaryMasked'}
     Beneficiary:
       description: Must match the rail (ACH_STANDARD → AchBeneficiary, CARD_PUSH → CardBeneficiary); a mismatch is 422 `validation-failed`.
       oneOf:
@@ -598,17 +626,17 @@ components:
         amount: {$ref: '#/components/schemas/Money'}
         fee: {$ref: '#/components/schemas/Money'}
         fee_schedule_version: {type: string}
-        beneficiary: {$ref: '#/components/schemas/Beneficiary'}
+        beneficiary: {$ref: '#/components/schemas/BeneficiaryView'}
         status: {$ref: '#/components/schemas/TransferStatus'}
         requested_at: {$ref: '#/components/schemas/Timestamp'}
         business_date: {$ref: '#/components/schemas/Date'}
         expected_submission_at: {$ref: '#/components/schemas/Timestamp'}
         expected_settlement_at:
-          description: Set once SUBMITTED.
+          description: Set once SUBMITTED; when the rail's outcome (settlement or rejection) is due.
           $ref: '#/components/schemas/Timestamp'
         rejection_reason:
           description: Set when REJECTED.
-          type: string
+          enum: [rail_rejected]
         return_code:
           description: Set when RETURNED.
           enum: [R03, R04]
@@ -640,7 +668,9 @@ components:
         transfer_id: {$ref: '#/components/schemas/Uuid'}
         from: {$ref: '#/components/schemas/TransferStatus'}
         to: {$ref: '#/components/schemas/TransferStatus'}
-        at: {$ref: '#/components/schemas/Timestamp'}
+        at:
+          description: The transition's due time, which is the event's `occurred_at`.
+          $ref: '#/components/schemas/Timestamp'
     TickResult:
       type: object
       additionalProperties: false
@@ -653,8 +683,8 @@ components:
           items: {$ref: '#/components/schemas/Transition'}
 
     ProjectionName:
-      description: The projection set is not yet fixed; see docs/spec.md open questions.
-      type: string
+      description: A projection table (ledger-py spec §11.1).
+      enum: [customers, accounts, internal_balances, holds, daily_usage, transfers, transfer_status_history]
     RebuildRequest:
       type: object
       additionalProperties: false
@@ -710,11 +740,19 @@ components:
     Info:
       type: object
       additionalProperties: false
-      required: [backend, version, replay_engine]
+      required: [backend, version, replay_engine, clock]
       properties:
-        backend: {enum: [ledger-py, ledger-py-rust]}
+        backend: {enum: [ledger-py, ledger-py-rust], description: From `LEDGER_BACKEND_NAME` (default `ledger-py`; the ledger-py-rust image sets `ledger-py-rust`).}
         version: {type: string, description: The ledger-py version (both backends run the same ledger-py tag).}
         replay_engine: {enum: [python, rust]}
+        clock:
+          type: object
+          additionalProperties: false
+          required: [now, settable]
+          description: The app's injected clock, so the demo buttons can tick relative to it.
+          properties:
+            now: {$ref: '#/components/schemas/Timestamp'}
+            settable: {type: boolean, description: True in the demo and golden profiles.}
 
     ProblemCode:
       enum:
@@ -729,6 +767,8 @@ components:
         - insufficient-available-balance
         - daily-limit-exceeded
         - idempotency-key-reused
+        - clock-regression
+        - rebuild-in-progress
     Problem:
       type: object
       description: RFC 9457 problem details. `type` is `https://ledger-bench.example/problems/<code>`.

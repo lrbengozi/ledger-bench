@@ -282,6 +282,49 @@
             "$ref": "#/$defs/summary"
           },
           "description": "Absent unless every run in the scenario is valid."
+        },
+        "cross_checks": {
+          "type": "array",
+          "description": "Informational coordinated-omission cross-check (oha --latency-correction), one per backend and endpoint. Never enters a summary or verdict.",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "backend",
+              "tool",
+              "endpoint",
+              "p50_us",
+              "p99_us"
+            ],
+            "properties": {
+              "backend": {
+                "enum": [
+                  "py",
+                  "rust"
+                ]
+              },
+              "tool": {
+                "enum": [
+                  "oha",
+                  "wrk2"
+                ]
+              },
+              "endpoint": {
+                "type": "string",
+                "examples": [
+                  "POST /v1/transfers"
+                ]
+              },
+              "p50_us": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "p99_us": {
+                "type": "integer",
+                "minimum": 0
+              }
+            }
+          }
         }
       },
       "allOf": [
@@ -519,7 +562,8 @@
         "ratio",
         "ci_low",
         "ci_high",
-        "verdict"
+        "verdict",
+        "better"
       ],
       "properties": {
         "metric": {
@@ -552,6 +596,13 @@
         },
         "verdict": {
           "$ref": "#/$defs/verdict"
+        },
+        "better": {
+          "enum": [
+            "lower",
+            "higher"
+          ],
+          "description": "Which direction is better for this metric; 'faster' means rust is better, 'slower' worse."
         }
       }
     }
