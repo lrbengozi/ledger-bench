@@ -1,0 +1,14 @@
+{
+  "$comment": "Fee function test vectors from the fee schedule ticket (#4). variable = (amount * bps + 5000) // 10000; fee = clamp(fixed + variable, min, max). Both backends' fee tests must pass these.",
+  "schedule_version": "2026-12-01",
+  "vectors": [
+    {"rail": "CARD_PUSH", "amount": 3300, "fee": 50, "note": "49.5 rounds half-up to 50, on the min"},
+    {"rail": "CARD_PUSH", "amount": 3366, "fee": 50, "note": "50.49 rounds to 50 (min)"},
+    {"rail": "CARD_PUSH", "amount": 3367, "fee": 51, "note": "50.505 rounds to 51, just above the min"},
+    {"rail": "CARD_PUSH", "amount": 99966, "fee": 1499, "note": "1,499.49 rounds to 1,499, just below the max"},
+    {"rail": "CARD_PUSH", "amount": 100000, "fee": 1500, "note": "exactly the max"},
+    {"rail": "CARD_PUSH", "amount": 100034, "fee": 1500, "note": "1,500.51 rounds to 1,501, clamped to 1,500"},
+    {"rail": "ACH_STANDARD", "amount": 1, "fee": 25, "note": "flat"},
+    {"rail": "ACH_STANDARD", "amount": 2500000000, "fee": 25, "note": "flat at the rail max"}
+  ]
+}

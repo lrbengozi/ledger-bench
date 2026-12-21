@@ -1,0 +1,75 @@
+{
+  "$comment": "Sample stored events (envelope + data), validated in contract lint. Card fingerprints use the published golden test key (hex below, key id golden-v1); it is test-only and never used outside the golden profile. 4000056655660002 is the fictional card number behind the card sample; it appears here only as the HMAC input and is never stored on an event.",
+  "golden_test_key_hex": "6c65646765722d62656e63682d676f6c64656e2d746573742d6b65792d763031",
+  "events": [
+    {
+      "event_id": "0194a3b0-1c00-7000-8000-00000000000a",
+      "stream_id": "transfer-0194a3b0-1c00-7000-8000-000000000001",
+      "stream_version": 1,
+      "type": "TransferRequested",
+      "schema_version": 1,
+      "occurred_at": "2027-01-04T15:00:00.000000Z",
+      "metadata": {
+        "correlation_id": "0194a3b0-1c00-7000-8000-000000000009",
+        "causation_id": null,
+        "idempotency_key": "demo-7"
+      },
+      "data": {
+        "transfer_id": "0194a3b0-1c00-7000-8000-000000000001",
+        "account_id": "0194a3b0-1c00-7000-8000-000000000002",
+        "rail": "CARD_PUSH",
+        "amount": 3367,
+        "fee": 51,
+        "fee_schedule_version": "2026-12-01",
+        "fee_rule": {
+          "fixed": null,
+          "bps": 150,
+          "min": 50,
+          "max": 1500
+        },
+        "beneficiary": {
+          "name": "Grace Hopper",
+          "card_last4": "0002",
+          "card_fingerprint": "3aeea28284a7086bcbd8780089a39a70613d4fcd8ba9b31e58542cb492f0f4b9",
+          "card_fingerprint_key_id": "golden-v1"
+        },
+        "business_date": "2027-01-04",
+        "expected_submission_at": "2027-01-04T15:00:00.000000Z"
+      }
+    },
+    {
+      "event_id": "0194a3b0-1c00-7000-8000-00000000000b",
+      "stream_id": "transfer-0194a3b0-1c00-7000-8000-000000000004",
+      "stream_version": 1,
+      "type": "TransferRequested",
+      "schema_version": 1,
+      "occurred_at": "2027-01-04T20:59:59.999999Z",
+      "metadata": {
+        "correlation_id": "0194a3b0-1c00-7000-8000-00000000000c",
+        "causation_id": null,
+        "idempotency_key": "demo-8"
+      },
+      "data": {
+        "transfer_id": "0194a3b0-1c00-7000-8000-000000000004",
+        "account_id": "0194a3b0-1c00-7000-8000-000000000002",
+        "rail": "ACH_STANDARD",
+        "amount": 5000,
+        "fee": 25,
+        "fee_schedule_version": "2026-12-01",
+        "fee_rule": {
+          "fixed": 25,
+          "bps": null,
+          "min": null,
+          "max": null
+        },
+        "beneficiary": {
+          "name": "Initech LLC",
+          "routing_number": "021000021",
+          "account_number": "12340003"
+        },
+        "business_date": "2027-01-04",
+        "expected_submission_at": "2027-01-04T21:00:00.000000Z"
+      }
+    }
+  ]
+}

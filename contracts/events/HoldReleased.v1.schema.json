@@ -1,0 +1,22 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://ledger-bench.example/contracts/events/HoldReleased.v1.schema.json",
+  "title": "HoldReleased v1 (data)",
+  "description": "Stream: account. A hold released without postings. The only v1 reason is cancellation; a submission releases its hold inside AccountDebited. Gives the transfer amount back to the daily limit of the hold's limit_date.",
+  "x-stream": "account",
+  "x-schema-version": 1,
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "transfer_id",
+    "reason"
+  ],
+  "properties": {
+    "transfer_id": {
+      "$ref": "common.schema.json#/$defs/uuid"
+    },
+    "reason": {
+      "const": "cancelled"
+    }
+  }
+}

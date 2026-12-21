@@ -1,0 +1,22 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://ledger-bench.example/contracts/events/TransferSubmitted.v1.schema.json",
+  "title": "TransferSubmitted v1 (data)",
+  "description": "Stream: transfer. The rail simulator handed the transfer to its rail. occurred_at is the due time (expected_submission_at). expected_settlement_at is when the rail's outcome is due: settlement, or rejection for a scripted rejection. ACH: 08:30 ET on the next business date. Card: occurred_at + 30 min.",
+  "x-stream": "transfer",
+  "x-schema-version": 1,
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "transfer_id",
+    "expected_settlement_at"
+  ],
+  "properties": {
+    "transfer_id": {
+      "$ref": "common.schema.json#/$defs/uuid"
+    },
+    "expected_settlement_at": {
+      "$ref": "common.schema.json#/$defs/timestamp"
+    }
+  }
+}

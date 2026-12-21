@@ -1,0 +1,30 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://ledger-bench.example/contracts/events/AccountOpened.v1.schema.json",
+  "title": "AccountOpened v1 (data)",
+  "description": "Stream: account. A USD customer account was opened. daily_limit is copied from contracts/risk/limits.json so replay never reads config.",
+  "x-stream": "account",
+  "x-schema-version": 1,
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "account_id",
+    "customer_id",
+    "currency",
+    "daily_limit"
+  ],
+  "properties": {
+    "account_id": {
+      "$ref": "common.schema.json#/$defs/uuid"
+    },
+    "customer_id": {
+      "$ref": "common.schema.json#/$defs/uuid"
+    },
+    "currency": {
+      "$ref": "common.schema.json#/$defs/currency"
+    },
+    "daily_limit": {
+      "$ref": "common.schema.json#/$defs/cents"
+    }
+  }
+}

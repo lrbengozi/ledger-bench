@@ -1,0 +1,52 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://ledger-bench.example/contracts/events/AccountCredited.v1.schema.json",
+  "title": "AccountCredited v1 (data)",
+  "description": "Stream: account. A credit to a customer account caused by a transfer. rejection: DR CLEARING / CR customer (amount), and carries limit_date to give the amount back to the daily limit. return: DR SETTLEMENT / CR customer (amount). fee_refund: DR FEE_REVENUE:USD / CR customer (fee).",
+  "x-stream": "account",
+  "x-schema-version": 1,
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "transfer_id",
+    "reason",
+    "entry"
+  ],
+  "properties": {
+    "transfer_id": {
+      "$ref": "common.schema.json#/$defs/uuid"
+    },
+    "reason": {
+      "enum": [
+        "rejection",
+        "return",
+        "fee_refund"
+      ]
+    },
+    "entry": {
+      "$ref": "common.schema.json#/$defs/entry"
+    },
+    "limit_date": {
+      "$ref": "common.schema.json#/$defs/date"
+    }
+  },
+  "if": {
+    "properties": {
+      "reason": {
+        "const": "rejection"
+      }
+    }
+  },
+  "then": {
+    "required": [
+      "limit_date"
+    ]
+  },
+  "else": {
+    "not": {
+      "required": [
+        "limit_date"
+      ]
+    }
+  }
+}

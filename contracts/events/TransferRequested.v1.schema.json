@@ -1,0 +1,57 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://ledger-bench.example/contracts/events/TransferRequested.v1.schema.json",
+  "title": "TransferRequested v1 (data)",
+  "description": "Stream: transfer. occurred_at is the request time. A transfer passed validation, rail amount limits, the daily limit and the available-balance check and is Pending. Fee, schedule version, business date and expected submission time are computed on the command side and stored here (ADR 0002).",
+  "x-stream": "transfer",
+  "x-schema-version": 1,
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "transfer_id",
+    "account_id",
+    "rail",
+    "amount",
+    "fee",
+    "fee_schedule_version",
+    "fee_rule",
+    "beneficiary",
+    "business_date",
+    "expected_submission_at"
+  ],
+  "properties": {
+    "transfer_id": {
+      "$ref": "common.schema.json#/$defs/uuid"
+    },
+    "account_id": {
+      "$ref": "common.schema.json#/$defs/uuid"
+    },
+    "rail": {
+      "$ref": "common.schema.json#/$defs/rail"
+    },
+    "amount": {
+      "$ref": "common.schema.json#/$defs/cents"
+    },
+    "fee": {
+      "$ref": "common.schema.json#/$defs/cents"
+    },
+    "fee_schedule_version": {
+      "type": "string",
+      "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"
+    },
+    "fee_rule": {
+      "$ref": "common.schema.json#/$defs/feeRule",
+      "description": "The rule applied, copied from the schedule."
+    },
+    "beneficiary": {
+      "$ref": "common.schema.json#/$defs/beneficiary"
+    },
+    "business_date": {
+      "$ref": "common.schema.json#/$defs/date"
+    },
+    "expected_submission_at": {
+      "$ref": "common.schema.json#/$defs/timestamp",
+      "description": "ACH: the next 16:00 ET cutoff strictly after the request on a business date. Card: the request's occurred_at (due at once, applied by the next tick)."
+    }
+  }
+}

@@ -59,7 +59,7 @@ An account's balance computed from its postings alone.
 _Avoid_: Book balance, current balance
 
 **Hold**:
-A reservation against a customer account's available balance for a transfer whose money has not yet moved; it is not a posting.
+A reservation against a customer account's available balance for a transfer whose money has not yet moved; it is not a posting. It is released exactly once: at submission (inside the debit) or on cancellation. A rejection comes after submission, so it never releases a hold.
 _Avoid_: Block, authorization, pending debit
 
 **Available balance**:

@@ -16,5 +16,5 @@ The only write-time guard is on **customer accounts**. Holds are memo reservatio
 
 ## Consequences
 
-- Internal balances read from projections are eventually consistent; anything needing an exact internal balance (EOD, golden tests) reads after projections catch up.
-- Integrity of internal accounts rests on the audit checks, which golden tests and EOD must run.
+- Internal balances read from projections are eventually consistent; anything needing an exact internal balance (golden tests, audit checks) reads after projections catch up.
+- Integrity of internal accounts rests on the audit checks, which every golden test runs. (EOD settlement is out of scope; if it returns, it must run them too.)

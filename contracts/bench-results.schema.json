@@ -1,0 +1,610 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://ledger-bench.example/contracts/bench-results.schema.json",
+  "title": "Bench run results",
+  "description": "One file per bench run: results/runs/<YYYY-MM-DD>-<short-id>.json, written by bench/run.py --publish. Units are fixed per metric: latency in microseconds, durations in nanoseconds, memory in bytes, all integers; throughput, rates and ratios may be decimals. The results page never recomputes statistics and refuses unknown schema_versions.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "run",
+    "environment",
+    "backends",
+    "dataset",
+    "scenarios"
+  ],
+  "properties": {
+    "schema_version": {
+      "const": 1
+    },
+    "run": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "started_at"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}-[0-9a-z]{4,12}$"
+        },
+        "started_at": {
+          "$ref": "events/common.schema.json#/$defs/timestamp"
+        },
+        "trace_files": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "From --traced: one traced run per backend at 250 RPS, outside the statistics."
+        }
+      }
+    },
+    "environment": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "vm_vcpus",
+        "vm_memory_gb",
+        "host_model",
+        "docker_version",
+        "postgres_version",
+        "cpusets",
+        "memory_limits"
+      ],
+      "properties": {
+        "vm_vcpus": {
+          "type": "integer"
+        },
+        "vm_memory_gb": {
+          "type": "integer"
+        },
+        "host_model": {
+          "type": "string"
+        },
+        "docker_version": {
+          "type": "string"
+        },
+        "postgres_version": {
+          "type": "string"
+        },
+        "cpusets": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "postgres",
+            "backend",
+            "k6"
+          ],
+          "properties": {
+            "postgres": {
+              "type": "string",
+              "examples": [
+                "0-1"
+              ]
+            },
+            "backend": {
+              "type": "string",
+              "examples": [
+                "0-1"
+              ]
+            },
+            "k6": {
+              "type": "string",
+              "examples": [
+                "0-1"
+              ]
+            }
+          }
+        },
+        "memory_limits": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "postgres",
+            "backend",
+            "k6"
+          ],
+          "properties": {
+            "postgres": {
+              "type": "integer",
+              "description": "bytes"
+            },
+            "backend": {
+              "type": "integer",
+              "description": "bytes"
+            },
+            "k6": {
+              "type": "integer",
+              "description": "bytes"
+            }
+          }
+        }
+      }
+    },
+    "backends": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "py",
+        "rust"
+      ],
+      "properties": {
+        "py": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "repo",
+            "tag",
+            "commit"
+          ],
+          "properties": {
+            "repo": {
+              "type": "string"
+            },
+            "tag": {
+              "type": "string"
+            },
+            "commit": {
+              "type": "string",
+              "pattern": "^[0-9a-f]{40}$"
+            }
+          }
+        },
+        "rust": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "repo",
+            "tag",
+            "commit",
+            "wheel_version",
+            "ledger_py_tag"
+          ],
+          "properties": {
+            "repo": {
+              "type": "string"
+            },
+            "tag": {
+              "type": "string"
+            },
+            "commit": {
+              "type": "string",
+              "pattern": "^[0-9a-f]{40}$"
+            },
+            "wheel_version": {
+              "type": "string"
+            },
+            "ledger_py_tag": {
+              "type": "string"
+            }
+          }
+        }
+      }
+    },
+    "dataset": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "generator_version",
+        "seed"
+      ],
+      "properties": {
+        "generator_version": {
+          "type": "string"
+        },
+        "seed": {
+          "type": "integer"
+        }
+      }
+    },
+    "scenarios": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/scenario"
+      }
+    }
+  },
+  "$defs": {
+    "verdict": {
+      "enum": [
+        "no_difference",
+        "faster",
+        "slower",
+        "inconclusive"
+      ]
+    },
+    "scenario": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "kind",
+        "params",
+        "runs"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "examples": [
+            "request_path_500rps",
+            "rebuild_10m"
+          ]
+        },
+        "kind": {
+          "enum": [
+            "request_path",
+            "rebuild"
+          ]
+        },
+        "params": {
+          "oneOf": [
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "rps",
+                "duration_s"
+              ],
+              "properties": {
+                "rps": {
+                  "type": "integer"
+                },
+                "duration_s": {
+                  "type": "integer"
+                }
+              }
+            },
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "events"
+              ],
+              "properties": {
+                "events": {
+                  "type": "integer"
+                }
+              }
+            }
+          ]
+        },
+        "runs": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/run"
+          }
+        },
+        "summary": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/summary"
+          },
+          "description": "Absent unless every run in the scenario is valid."
+        },
+        "cross_checks": {
+          "type": "array",
+          "description": "Informational coordinated-omission cross-check (oha --latency-correction), one per backend and endpoint. Never enters a summary or verdict.",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "backend",
+              "tool",
+              "endpoint",
+              "p50_us",
+              "p99_us"
+            ],
+            "properties": {
+              "backend": {
+                "enum": [
+                  "py",
+                  "rust"
+                ]
+              },
+              "tool": {
+                "enum": [
+                  "oha",
+                  "wrk2"
+                ]
+              },
+              "endpoint": {
+                "type": "string",
+                "examples": [
+                  "POST /v1/transfers"
+                ]
+              },
+              "p50_us": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "p99_us": {
+                "type": "integer",
+                "minimum": 0
+              }
+            }
+          }
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "kind": {
+                "const": "request_path"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "runs": {
+                "items": {
+                  "properties": {
+                    "metrics": {
+                      "$ref": "#/$defs/requestPathMetrics"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "kind": {
+                "const": "rebuild"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "runs": {
+                "items": {
+                  "required": [
+                    "phases_ns",
+                    "replay_digest"
+                  ],
+                  "properties": {
+                    "metrics": {
+                      "$ref": "#/$defs/rebuildMetrics"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      ]
+    },
+    "run": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "backend",
+        "order",
+        "valid",
+        "metrics"
+      ],
+      "properties": {
+        "backend": {
+          "enum": [
+            "py",
+            "rust"
+          ]
+        },
+        "order": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "valid": {
+          "type": "boolean"
+        },
+        "invalid_reason": {
+          "enum": [
+            "dropped_iterations",
+            "digest_mismatch",
+            "error_rate"
+          ]
+        },
+        "metrics": {
+          "type": "object"
+        },
+        "phases_ns": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "read",
+            "decode",
+            "reduce",
+            "write"
+          ],
+          "properties": {
+            "read": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "decode": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "reduce": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "write": {
+              "type": "integer",
+              "minimum": 0
+            }
+          }
+        },
+        "replay_digest": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        }
+      },
+      "if": {
+        "properties": {
+          "valid": {
+            "const": false
+          }
+        }
+      },
+      "then": {
+        "required": [
+          "invalid_reason"
+        ]
+      }
+    },
+    "requestPathMetrics": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "p50_us",
+        "p95_us",
+        "p99_us",
+        "throughput_rps",
+        "error_rate",
+        "dropped_iterations",
+        "cpu_ns",
+        "memory_peak_bytes"
+      ],
+      "properties": {
+        "p50_us": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "p95_us": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "p99_us": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "throughput_rps": {
+          "type": "number",
+          "minimum": 0
+        },
+        "error_rate": {
+          "type": "number",
+          "minimum": 0
+        },
+        "dropped_iterations": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "cpu_ns": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "description": "cgroup v2 cpu.stat usage delta per service (postgres, backend)."
+        },
+        "memory_peak_bytes": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "description": "cgroup v2 memory.peak per service."
+        }
+      }
+    },
+    "rebuildMetrics": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "wall_ns",
+        "cpu_user_ns",
+        "cpu_sys_ns",
+        "peak_rss_bytes",
+        "events_per_s",
+        "events"
+      ],
+      "properties": {
+        "wall_ns": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "cpu_user_ns": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "cpu_sys_ns": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "peak_rss_bytes": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "events_per_s": {
+          "type": "number",
+          "minimum": 0
+        },
+        "events": {
+          "type": "integer",
+          "minimum": 0
+        }
+      }
+    },
+    "summary": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "metric",
+        "unit",
+        "py_median",
+        "rust_median",
+        "ratio",
+        "ci_low",
+        "ci_high",
+        "verdict",
+        "better"
+      ],
+      "properties": {
+        "metric": {
+          "type": "string"
+        },
+        "unit": {
+          "enum": [
+            "us",
+            "ns",
+            "bytes",
+            "rps",
+            "ratio",
+            "events_per_s"
+          ]
+        },
+        "py_median": {
+          "type": "number"
+        },
+        "rust_median": {
+          "type": "number"
+        },
+        "ratio": {
+          "type": "number"
+        },
+        "ci_low": {
+          "type": "number"
+        },
+        "ci_high": {
+          "type": "number"
+        },
+        "verdict": {
+          "$ref": "#/$defs/verdict"
+        },
+        "better": {
+          "enum": [
+            "lower",
+            "higher"
+          ],
+          "description": "Which direction is better for this metric; 'faster' means rust is better, 'slower' worse."
+        }
+      }
+    }
+  }
+}

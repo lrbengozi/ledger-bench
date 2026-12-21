@@ -1,0 +1,29 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://ledger-bench.example/contracts/events/TransferReturned.v1.schema.json",
+  "title": "TransferReturned v1 (data)",
+  "description": "Stream: transfer. An ACH transfer came back after settlement. A state change only: the money moves in AccountCredited(return), appended in the same transaction, whose entry this event references by entry_id (plus AccountCredited(fee_refund)).",
+  "x-stream": "transfer",
+  "x-schema-version": 1,
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "transfer_id",
+    "return_code",
+    "entry_id"
+  ],
+  "properties": {
+    "transfer_id": {
+      "$ref": "common.schema.json#/$defs/uuid"
+    },
+    "return_code": {
+      "enum": [
+        "R03",
+        "R04"
+      ]
+    },
+    "entry_id": {
+      "$ref": "common.schema.json#/$defs/uuid"
+    }
+  }
+}

@@ -1,0 +1,810 @@
+openapi: 3.1.0
+info:
+  title: Ledger Lab API
+  version: 0.1.0
+  summary: The shared contract both backends (ledger-py, ledger-py-rust) expose.
+  description: |
+    Money transfers on an event-sourced, double-entry ledger. USD only; rails
+    `ACH_STANDARD` and `CARD_PUSH`. Draft contract: see `docs/spec.md` for the
+    rules behind it.
+
+    **Money** is always `{"amount": <integer cents>, "currency": "USD"}`. Never floats.
+
+    **Idempotency:** every state-changing `POST` requires `Idempotency-Key`
+    (1-255 printable ASCII; clients should send a UUID). The fee quote is exempt.
+    Scope is `(method, route template, key)`; the fingerprint is SHA-256 of the
+    RFC 8785 (JCS) form of `{path_params, body}`. A replay returns the same
+    status, a byte-identical body, the original `Location`, and
+    `Idempotent-Replayed: true`. 2xx responses and business rejections
+    (`insufficient-available-balance`, `daily-limit-exceeded`,
+    `amount-out-of-range`, `invalid-status-transition`, `clock-regression`)
+    are stored; malformed
+    requests and 5xx are not. Keys are retained 24 h by the injected clock.
+
+    **References in a body** (`customer_id`, `account_id`) to a resource that
+    does not exist are 422 `validation-failed` with a pointer, not stored.
+    Path parameters that do not exist are 404 `not-found`.
+
+    **Card numbers** are accepted in full on `POST /transfers` and used only
+    in memory: they are never stored (not on events, projections, the
+    idempotency row, logs or spans). Events keep `card_last4` plus a keyed
+    HMAC-SHA256 fingerprint; responses show only `card_last4`.
+
+    **CORS:** each backend allows the origins in `LEDGER_CORS_ORIGINS`
+    (default `http://localhost:5173`), allows the `Idempotency-Key` and
+    `Content-Type` request headers, and exposes `Idempotent-Replayed`,
+    `Location` and `Retry-After`.
+
+    **Consistency:** command responses come from the write model. `GET`s read
+    asynchronous projections and are eventually consistent.
+
+    **Errors:** RFC 9457 `application/problem+json` (see `Problem`).
+security: []  # no auth: full auth is out of scope (map)
+servers:
+  - url: http://localhost:8000/v1
+    description: A backend in docker-compose (port per profile).
+tags:
+  - name: customers
+  - name: accounts
+  - name: deposits
+  - name: fees
+  - name: transfers
+  - name: admin
+  - name: meta
+
+paths:
+  /customers:
+    post:
+      tags: [customers]
+      operationId: registerCustomer
+      summary: Register a customer.
+      parameters: [{$ref: '#/components/parameters/IdempotencyKey'}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/RegisterCustomerRequest'}
+      responses:
+        '201':
+          description: Registered.
+          headers:
+            Location: {$ref: '#/components/headers/Location'}
+            Idempotent-Replayed: {$ref: '#/components/headers/IdempotentReplayed'}
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Customer'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '409': {$ref: '#/components/responses/Conflict'}
+        '422': {$ref: '#/components/responses/Unprocessable'}
+
+  /accounts:
+    post:
+      tags: [accounts]
+      operationId: openAccount
+      summary: Open a USD customer account.
+      description: The account's daily limit is the default from `contracts/risk/limits.json`, copied onto `AccountOpened`.
+      parameters: [{$ref: '#/components/parameters/IdempotencyKey'}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/OpenAccountRequest'}
+      responses:
+        '201':
+          description: Opened.
+          headers:
+            Location: {$ref: '#/components/headers/Location'}
+            Idempotent-Replayed: {$ref: '#/components/headers/IdempotentReplayed'}
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Account'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '409': {$ref: '#/components/responses/Conflict'}
+        '422': {$ref: '#/components/responses/Unprocessable'}
+    get:
+      tags: [accounts]
+      operationId: listAccounts
+      summary: List customer accounts (the transfers page picker).
+      parameters:
+        - {$ref: '#/components/parameters/Limit'}
+        - {$ref: '#/components/parameters/Cursor'}
+      responses:
+        '200':
+          description: A page of accounts, newest first.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/AccountPage'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+
+  /accounts/{account_id}:
+    get:
+      tags: [accounts]
+      operationId: getAccount
+      summary: One account with ledger balance, available balance and today's daily-limit usage.
+      parameters: [{$ref: '#/components/parameters/AccountId'}]
+      responses:
+        '200':
+          description: The account.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Account'}
+        '404': {$ref: '#/components/responses/NotFound'}
+
+  /deposits:
+    post:
+      tags: [deposits]
+      operationId: receiveDeposit
+      summary: Record an inbound ACH credit to a customer account (seeding, demos).
+      description: Posts at once, DR `SETTLEMENT:ACH:USD` / CR the customer account. No hold, no rail simulator. The `ACH_STANDARD` amount limits apply (422 `amount-out-of-range`).
+      parameters: [{$ref: '#/components/parameters/IdempotencyKey'}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/DepositRequest'}
+      responses:
+        '201':
+          description: Posted.
+          headers:
+            Location: {$ref: '#/components/headers/Location'}
+            Idempotent-Replayed: {$ref: '#/components/headers/IdempotentReplayed'}
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Deposit'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '409': {$ref: '#/components/responses/Conflict'}
+        '422': {$ref: '#/components/responses/Unprocessable'}
+
+  /fee-quotes:
+    post:
+      tags: [fees]
+      operationId: quoteFee
+      summary: Preview the fee a transfer would be charged. Pins nothing; no Idempotency-Key.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/FeeQuoteRequest'}
+      responses:
+        '200':
+          description: The fee under the schedule in force now.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/FeeQuote'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '422': {$ref: '#/components/responses/Unprocessable'}
+
+  /transfers:
+    post:
+      tags: [transfers]
+      operationId: requestTransfer
+      summary: Request a transfer to an external beneficiary.
+      description: |
+        Checks, in order: request validation → rail amount limits →
+        daily limit → available balance. A refused request creates no
+        transfer and writes no event; the 422 is stored for idempotent replay.
+        On success the transfer is `PENDING` and holds amount + fee.
+      parameters: [{$ref: '#/components/parameters/IdempotencyKey'}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/TransferRequest'}
+      responses:
+        '201':
+          description: Accepted as PENDING.
+          headers:
+            Location: {$ref: '#/components/headers/Location'}
+            Idempotent-Replayed: {$ref: '#/components/headers/IdempotentReplayed'}
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Transfer'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '409': {$ref: '#/components/responses/Conflict'}
+        '422': {$ref: '#/components/responses/Unprocessable'}
+    get:
+      tags: [transfers]
+      operationId: listTransfers
+      summary: List transfers, newest first.
+      parameters:
+        - name: account_id
+          in: query
+          schema: {$ref: '#/components/schemas/Uuid'}
+        - name: status
+          in: query
+          schema: {$ref: '#/components/schemas/TransferStatus'}
+        - {$ref: '#/components/parameters/Limit'}
+        - {$ref: '#/components/parameters/Cursor'}
+      responses:
+        '200':
+          description: A page of transfers.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/TransferPage'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+
+  /transfers/{transfer_id}:
+    get:
+      tags: [transfers]
+      operationId: getTransfer
+      summary: One transfer with its status history.
+      parameters: [{$ref: '#/components/parameters/TransferId'}]
+      responses:
+        '200':
+          description: The transfer.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Transfer'}
+        '404': {$ref: '#/components/responses/NotFound'}
+
+  /transfers/{transfer_id}/cancel:
+    post:
+      tags: [transfers]
+      operationId: cancelTransfer
+      summary: Cancel a PENDING transfer; releases its hold and gives back daily-limit usage.
+      parameters:
+        - {$ref: '#/components/parameters/TransferId'}
+        - {$ref: '#/components/parameters/IdempotencyKey'}
+      responses:
+        '200':
+          description: Cancelled.
+          headers:
+            Idempotent-Replayed: {$ref: '#/components/headers/IdempotentReplayed'}
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Transfer'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '409': {$ref: '#/components/responses/Conflict'}
+        '422': {$ref: '#/components/responses/Unprocessable'}
+
+  /admin/rail-simulator/tick:
+    post:
+      tags: [admin]
+      operationId: tickRailSimulator
+      summary: Advance the rail simulator (and, in demo/golden, the app clock) to `as_of`.
+      description: |
+        Applies every transition due up to `as_of`, in due-time then
+        transfer-id order. Each resulting event's `occurred_at` is the
+        transition's due time, not `as_of`. In the `demo` and `golden`
+        profiles the injected clock also moves to `as_of`, forward only
+        (409 `clock-regression` otherwise). Returns 404 in the `bench` profile.
+      parameters: [{$ref: '#/components/parameters/IdempotencyKey'}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/TickRequest'}
+      responses:
+        '200':
+          description: Transitions applied.
+          headers:
+            Idempotent-Replayed: {$ref: '#/components/headers/IdempotentReplayed'}
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/TickResult'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '409': {$ref: '#/components/responses/Conflict'}
+        '422': {$ref: '#/components/responses/Unprocessable'}
+
+  /admin/projections/rebuild:
+    post:
+      tags: [admin]
+      operationId: rebuildProjections
+      summary: Start an asynchronous projection rebuild with the configured replay engine.
+      description: |
+        Runs in the backend's worker process (ADR 0006). One rebuild at a
+        time: while a job is queued or running, a new request gets 409
+        `rebuild-in-progress`, which is not stored for idempotent replay.
+      parameters: [{$ref: '#/components/parameters/IdempotencyKey'}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/RebuildRequest'}
+      responses:
+        '202':
+          description: Job accepted.
+          headers:
+            Location: {$ref: '#/components/headers/Location'}
+            Idempotent-Replayed: {$ref: '#/components/headers/IdempotentReplayed'}
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Job'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '409': {$ref: '#/components/responses/Conflict'}
+        '422': {$ref: '#/components/responses/Unprocessable'}
+
+  /admin/jobs/{job_id}:
+    get:
+      tags: [admin]
+      operationId: getJob
+      summary: Rebuild job status and timing metrics.
+      parameters:
+        - name: job_id
+          in: path
+          required: true
+          schema: {$ref: '#/components/schemas/Uuid'}
+      responses:
+        '200':
+          description: The job.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Job'}
+        '404': {$ref: '#/components/responses/NotFound'}
+
+  /health:
+    get:
+      tags: [meta]
+      operationId: health
+      summary: Liveness.
+      responses:
+        '200':
+          description: Alive.
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [status]
+                properties:
+                  status: {const: ok}
+
+  /info:
+    get:
+      tags: [meta]
+      operationId: info
+      summary: Which backend and replay engine this is (frontend switcher, bench metadata).
+      responses:
+        '200':
+          description: Backend identity.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Info'}
+
+components:
+  parameters:
+    IdempotencyKey:
+      name: Idempotency-Key
+      in: header
+      required: true
+      description: Required on every state-changing POST. Missing → 400 `idempotency-key-missing`.
+      schema:
+        type: string
+        minLength: 1
+        maxLength: 255
+        pattern: '^[\x20-\x7E]+$'
+    Limit:
+      name: limit
+      in: query
+      schema: {type: integer, minimum: 1, maximum: 200, default: 50}
+    Cursor:
+      name: cursor
+      in: query
+      description: Opaque keyset cursor from a previous page's `next_cursor`.
+      schema: {type: string}
+    AccountId:
+      name: account_id
+      in: path
+      required: true
+      schema: {$ref: '#/components/schemas/Uuid'}
+    TransferId:
+      name: transfer_id
+      in: path
+      required: true
+      schema: {$ref: '#/components/schemas/Uuid'}
+
+  headers:
+    Location:
+      description: URL of the created resource (replayed unchanged on an idempotent replay).
+      schema: {type: string}
+    IdempotentReplayed:
+      description: Present and `true` only when the response is a replay of a stored response.
+      schema: {const: 'true'}
+    RetryAfter:
+      description: Seconds to wait; sent with 409 `idempotency-key-in-flight` (always 1).
+      schema: {type: integer}
+
+  responses:
+    BadRequest:
+      description: '`malformed-request` or `idempotency-key-missing`. Not stored for replay.'
+      content:
+        application/problem+json:
+          schema: {$ref: '#/components/schemas/Problem'}
+    NotFound:
+      description: '`not-found`.'
+      content:
+        application/problem+json:
+          schema: {$ref: '#/components/schemas/Problem'}
+    Conflict:
+      description: |
+        `invalid-status-transition` or `clock-regression` (stored for replay),
+        `idempotency-key-in-flight` (with `Retry-After: 1`),
+        `rebuild-in-progress` (not stored), or `concurrency-conflict` (after 3
+        server-side optimistic-concurrency retries).
+      headers:
+        Retry-After: {$ref: '#/components/headers/RetryAfter'}
+      content:
+        application/problem+json:
+          schema: {$ref: '#/components/schemas/Problem'}
+    Unprocessable:
+      description: |
+        `validation-failed` (with `errors`), `amount-out-of-range`,
+        `insufficient-available-balance`, `daily-limit-exceeded`, or
+        `idempotency-key-reused`.
+      content:
+        application/problem+json:
+          schema:
+            oneOf:
+              - {$ref: '#/components/schemas/ValidationProblem'}
+              - {$ref: '#/components/schemas/DailyLimitProblem'}
+              - {$ref: '#/components/schemas/Problem'}
+
+  schemas:
+    Uuid:
+      type: string
+      format: uuid
+    Timestamp:
+      type: string
+      description: UTC, RFC 3339, exactly 6 fractional digits and `Z`.
+      pattern: '^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}\.[0-9]{6}Z$'
+      examples: ['2026-12-21T15:04:05.123456Z']
+    Date:
+      type: string
+      description: A calendar date in America/New_York.
+      pattern: '^[0-9]{4}-[0-9]{2}-[0-9]{2}$'
+    Currency:
+      const: USD
+    Money:
+      type: object
+      additionalProperties: false
+      required: [amount, currency]
+      properties:
+        amount: {type: integer, minimum: 0, description: Integer minor units (cents).}
+        currency: {$ref: '#/components/schemas/Currency'}
+      examples: [{amount: 5000, currency: USD}]
+    PositiveMoney:
+      allOf:
+        - {$ref: '#/components/schemas/Money'}
+        - properties:
+            amount: {minimum: 1}
+    Rail:
+      enum: [ACH_STANDARD, CARD_PUSH]
+    TransferStatus:
+      enum: [PENDING, SUBMITTED, SETTLED, CANCELLED, REJECTED, RETURNED]
+
+    RegisterCustomerRequest:
+      type: object
+      additionalProperties: false
+      required: [display_name]
+      properties:
+        display_name: {type: string, minLength: 1, maxLength: 140}
+    Customer:
+      type: object
+      additionalProperties: false
+      required: [id, display_name]
+      properties:
+        id: {$ref: '#/components/schemas/Uuid'}
+        display_name: {type: string}
+
+    OpenAccountRequest:
+      type: object
+      additionalProperties: false
+      required: [customer_id, currency]
+      properties:
+        customer_id: {$ref: '#/components/schemas/Uuid'}
+        currency: {$ref: '#/components/schemas/Currency'}
+    DailyLimitUsage:
+      type: object
+      additionalProperties: false
+      required: [limit, used, limit_date]
+      properties:
+        limit: {$ref: '#/components/schemas/Money'}
+        used: {$ref: '#/components/schemas/Money'}
+        limit_date: {$ref: '#/components/schemas/Date'}
+    Account:
+      type: object
+      additionalProperties: false
+      required: [id, customer_id, currency, ledger_balance, available_balance, daily_limit]
+      properties:
+        id: {$ref: '#/components/schemas/Uuid'}
+        customer_id: {$ref: '#/components/schemas/Uuid'}
+        currency: {$ref: '#/components/schemas/Currency'}
+        ledger_balance:
+          allOf: [{$ref: '#/components/schemas/Money'}]
+          description: Balance from postings alone, on the account's normal (credit) side.
+        available_balance:
+          allOf: [{$ref: '#/components/schemas/Money'}]
+          description: Ledger balance minus active holds; never negative.
+        daily_limit:
+          allOf: [{$ref: '#/components/schemas/DailyLimitUsage'}]
+          description: Usage for today's America/New_York date by the injected clock.
+    AccountPage:
+      type: object
+      additionalProperties: false
+      required: [data, next_cursor]
+      properties:
+        data:
+          type: array
+          items: {$ref: '#/components/schemas/Account'}
+        next_cursor: {type: ['string', 'null']}
+
+    DepositRequest:
+      type: object
+      additionalProperties: false
+      required: [account_id, amount]
+      properties:
+        account_id: {$ref: '#/components/schemas/Uuid'}
+        amount: {$ref: '#/components/schemas/PositiveMoney'}
+    Deposit:
+      type: object
+      additionalProperties: false
+      required: [id, account_id, amount, rail, received_at]
+      properties:
+        id: {$ref: '#/components/schemas/Uuid'}
+        account_id: {$ref: '#/components/schemas/Uuid'}
+        amount: {$ref: '#/components/schemas/Money'}
+        rail: {const: ACH_STANDARD}
+        received_at: {$ref: '#/components/schemas/Timestamp'}
+
+    FeeQuoteRequest:
+      type: object
+      additionalProperties: false
+      required: [rail, amount]
+      properties:
+        rail: {$ref: '#/components/schemas/Rail'}
+        amount: {$ref: '#/components/schemas/PositiveMoney'}
+    FeeQuote:
+      type: object
+      additionalProperties: false
+      required: [fee, schedule_version]
+      properties:
+        fee: {$ref: '#/components/schemas/Money'}
+        schedule_version: {type: string, examples: ['2026-12-01']}
+
+    AchBeneficiary:
+      type: object
+      additionalProperties: false
+      required: [name, routing_number, account_number]
+      properties:
+        name: {type: string, minLength: 1, maxLength: 140}
+        routing_number: {type: string, pattern: '^[0-9]{9}$'}
+        account_number:
+          type: string
+          pattern: '^[0-9]{4,17}$'
+          description: 'Scripted outcomes by last 4 digits: 0003 → returned R03, 0004 → returned R04, 9999 → rejected; anything else settles.'
+    CardBeneficiary:
+      type: object
+      additionalProperties: false
+      required: [name, card_number]
+      properties:
+        name: {type: string, minLength: 1, maxLength: 140}
+        card_number:
+          type: string
+          pattern: '^[0-9]{12,19}$'
+          description: 'Used in memory only and never stored. Scripted outcome: ending 0002 → rejected; anything else settles.'
+    CardBeneficiaryMasked:
+      type: object
+      additionalProperties: false
+      required: [name, card_last4]
+      properties:
+        name: {type: string}
+        card_last4: {type: string, pattern: '^[0-9]{4}$'}
+    BeneficiaryView:
+      description: A beneficiary as responses show it; card numbers are reduced to their last 4 digits.
+      oneOf:
+        - {$ref: '#/components/schemas/AchBeneficiary'}
+        - {$ref: '#/components/schemas/CardBeneficiaryMasked'}
+    Beneficiary:
+      description: Must match the rail (ACH_STANDARD → AchBeneficiary, CARD_PUSH → CardBeneficiary); a mismatch is 422 `validation-failed`.
+      oneOf:
+        - {$ref: '#/components/schemas/AchBeneficiary'}
+        - {$ref: '#/components/schemas/CardBeneficiary'}
+    TransferRequest:
+      type: object
+      additionalProperties: false
+      required: [account_id, rail, amount, beneficiary]
+      properties:
+        account_id: {$ref: '#/components/schemas/Uuid'}
+        rail: {$ref: '#/components/schemas/Rail'}
+        amount: {$ref: '#/components/schemas/PositiveMoney'}
+        beneficiary: {$ref: '#/components/schemas/Beneficiary'}
+    StatusChange:
+      type: object
+      additionalProperties: false
+      required: [status, at]
+      properties:
+        status: {$ref: '#/components/schemas/TransferStatus'}
+        at: {$ref: '#/components/schemas/Timestamp'}
+    Transfer:
+      type: object
+      additionalProperties: false
+      required: [id, account_id, rail, amount, fee, fee_schedule_version, beneficiary, status, requested_at, business_date, expected_submission_at]
+      properties:
+        id: {$ref: '#/components/schemas/Uuid'}
+        account_id: {$ref: '#/components/schemas/Uuid'}
+        rail: {$ref: '#/components/schemas/Rail'}
+        amount: {$ref: '#/components/schemas/Money'}
+        fee: {$ref: '#/components/schemas/Money'}
+        fee_schedule_version: {type: string}
+        beneficiary: {$ref: '#/components/schemas/BeneficiaryView'}
+        status: {$ref: '#/components/schemas/TransferStatus'}
+        requested_at: {$ref: '#/components/schemas/Timestamp'}
+        business_date: {$ref: '#/components/schemas/Date'}
+        expected_submission_at: {$ref: '#/components/schemas/Timestamp'}
+        expected_settlement_at:
+          description: Set once SUBMITTED; when the rail's outcome (settlement or rejection) is due.
+          $ref: '#/components/schemas/Timestamp'
+        rejection_reason:
+          description: Set when REJECTED.
+          enum: [rail_rejected]
+        return_code:
+          description: Set when RETURNED.
+          enum: [R03, R04]
+        status_history:
+          description: Oldest first. Present on `GET /transfers/{id}` and command responses; omitted in list items.
+          type: array
+          items: {$ref: '#/components/schemas/StatusChange'}
+    TransferPage:
+      type: object
+      additionalProperties: false
+      required: [data, next_cursor]
+      properties:
+        data:
+          type: array
+          items: {$ref: '#/components/schemas/Transfer'}
+        next_cursor: {type: ['string', 'null']}
+
+    TickRequest:
+      type: object
+      additionalProperties: false
+      required: [as_of]
+      properties:
+        as_of: {$ref: '#/components/schemas/Timestamp'}
+    Transition:
+      type: object
+      additionalProperties: false
+      required: [transfer_id, from, to, at]
+      properties:
+        transfer_id: {$ref: '#/components/schemas/Uuid'}
+        from: {$ref: '#/components/schemas/TransferStatus'}
+        to: {$ref: '#/components/schemas/TransferStatus'}
+        at:
+          description: The transition's due time, which is the event's `occurred_at`.
+          $ref: '#/components/schemas/Timestamp'
+    TickResult:
+      type: object
+      additionalProperties: false
+      required: [as_of, transitions]
+      properties:
+        as_of: {$ref: '#/components/schemas/Timestamp'}
+        transitions:
+          description: In the order applied (time, then transfer id).
+          type: array
+          items: {$ref: '#/components/schemas/Transition'}
+
+    ProjectionName:
+      description: A projection table (ledger-py spec §11.1).
+      enum: [customers, accounts, internal_balances, holds, daily_usage, transfers, transfer_status_history]
+    RebuildRequest:
+      type: object
+      additionalProperties: false
+      required: [projections]
+      properties:
+        projections:
+          oneOf:
+            - {const: all}
+            - type: array
+              minItems: 1
+              uniqueItems: true
+              items: {$ref: '#/components/schemas/ProjectionName'}
+    RebuildMetrics:
+      type: object
+      additionalProperties: false
+      required: [engine, events, up_to_position, wall_ns, cpu_user_ns, cpu_sys_ns, peak_rss_bytes, events_per_s, phases_ns]
+      description: The same shape from both engines. Integers except events_per_s.
+      properties:
+        engine: {enum: [python, rust]}
+        events: {type: integer, minimum: 0}
+        up_to_position: {type: integer, minimum: 0}
+        wall_ns: {type: integer, minimum: 0}
+        cpu_user_ns: {type: integer, minimum: 0, description: 'getrusage user time, including Rust/rayon threads.'}
+        cpu_sys_ns: {type: integer, minimum: 0}
+        peak_rss_bytes: {type: integer, minimum: 0}
+        events_per_s: {type: number, minimum: 0}
+        phases_ns:
+          type: object
+          additionalProperties: false
+          required: [read, decode, reduce, write]
+          properties:
+            read: {type: integer, minimum: 0}
+            decode: {type: integer, minimum: 0}
+            reduce: {type: integer, minimum: 0}
+            write: {type: integer, minimum: 0}
+    Job:
+      type: object
+      additionalProperties: false
+      required: [id, kind, status, projections, created_at]
+      properties:
+        id: {$ref: '#/components/schemas/Uuid'}
+        kind: {const: projection_rebuild}
+        status: {enum: [queued, running, succeeded, failed]}
+        projections:
+          type: array
+          items: {$ref: '#/components/schemas/ProjectionName'}
+        created_at: {$ref: '#/components/schemas/Timestamp'}
+        started_at: {$ref: '#/components/schemas/Timestamp'}
+        finished_at: {$ref: '#/components/schemas/Timestamp'}
+        metrics: {$ref: '#/components/schemas/RebuildMetrics'}
+        error: {type: string}
+
+    Info:
+      type: object
+      additionalProperties: false
+      required: [backend, version, replay_engine, clock]
+      properties:
+        backend: {enum: [ledger-py, ledger-py-rust], description: From `LEDGER_BACKEND_NAME` (default `ledger-py`; the ledger-py-rust image sets `ledger-py-rust`).}
+        version: {type: string, description: The ledger-py version (both backends run the same ledger-py tag).}
+        replay_engine: {enum: [python, rust]}
+        clock:
+          type: object
+          additionalProperties: false
+          required: [now, settable]
+          description: The app's injected clock, so the demo buttons can tick relative to it.
+          properties:
+            now: {$ref: '#/components/schemas/Timestamp'}
+            settable: {type: boolean, description: True in the demo and golden profiles.}
+
+    ProblemCode:
+      enum:
+        - malformed-request
+        - idempotency-key-missing
+        - not-found
+        - invalid-status-transition
+        - idempotency-key-in-flight
+        - concurrency-conflict
+        - validation-failed
+        - amount-out-of-range
+        - insufficient-available-balance
+        - daily-limit-exceeded
+        - idempotency-key-reused
+        - clock-regression
+        - rebuild-in-progress
+    Problem:
+      type: object
+      description: RFC 9457 problem details. `type` is `https://ledger-bench.example/problems/<code>`.
+      required: [type, title, status, code]
+      properties:
+        type: {type: string, format: uri}
+        title: {type: string}
+        status: {type: integer}
+        detail: {type: string}
+        instance: {type: string}
+        code: {$ref: '#/components/schemas/ProblemCode'}
+    ValidationProblem:
+      allOf:
+        - {$ref: '#/components/schemas/Problem'}
+        - type: object
+          required: [errors]
+          properties:
+            code: {const: validation-failed}
+            errors:
+              type: array
+              items:
+                type: object
+                required: [pointer, message]
+                properties:
+                  pointer: {type: string, description: JSON Pointer into the request body.}
+                  message: {type: string}
+    DailyLimitProblem:
+      allOf:
+        - {$ref: '#/components/schemas/Problem'}
+        - type: object
+          required: [limit, used, requested, limit_date]
+          properties:
+            code: {const: daily-limit-exceeded}
+            limit: {$ref: '#/components/schemas/Money'}
+            used: {$ref: '#/components/schemas/Money'}
+            requested: {$ref: '#/components/schemas/Money'}
+            limit_date: {$ref: '#/components/schemas/Date'}
