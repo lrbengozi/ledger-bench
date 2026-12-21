@@ -35,24 +35,12 @@ An internal liability account per rail and currency, holding money taken from cu
 _Avoid_: In-flight account, pending account
 
 **Rail settlement account**:
-An internal asset account per rail and currency, representing the bank's own funds at that rail's settlement provider (the Fed, a network or a correspondent bank).
-_Avoid_: Nostro (for domestic rails), cash account, operating account
+An internal asset account per rail and currency, representing the bank's own funds at that rail's settlement provider (the Fed for ACH, the card network for card).
+_Avoid_: Nostro, cash account, operating account
 
 **Fee revenue account**:
 An internal income account per currency into which transfer fees are credited.
 _Avoid_: Fee account, earnings account
-
-**Correspondent fee expense account**:
-An internal expense account per currency for fees that correspondent banks deduct on international wires.
-_Avoid_: Bank charges, lifting fees
-
-**FX position account**:
-An internal account per currency that absorbs the conversion legs of a cross-currency transfer.
-_Avoid_: FX account, conversion account
-
-**Suspense account**:
-An internal account per currency holding money that reconciliation cannot yet match to its rightful account.
-_Avoid_: Unallocated, holding account, miscellaneous
 
 **Minor unit**:
 The smallest unit of a currency; every supported currency has exactly two decimal places, so one minor unit is one cent.
@@ -91,24 +79,114 @@ Money arriving into a customer account from outside, modelled as an inbound cred
 _Avoid_: Top-up, funding, load
 
 **Rail**:
-The payment network a transfer travels on: ACH, same-day ACH, domestic wire, international wire, card, or instant/RTP. All rails here are fictional simulations.
+The payment network a transfer travels on: ACH (standard, next-day) or card (push-to-card). All rails here are fictional simulations.
 _Avoid_: Channel, method, network
+
+**Transfer status**:
+Where a transfer is in its lifecycle: Pending, Submitted, Settled, Cancelled, Rejected or Returned.
+_Avoid_: State (in prose), stage
+
+**Pending**:
+A transfer that has been accepted and holds its amount plus fee, but has not yet been handed to the rail.
+_Avoid_: Requested, created, authorized
+
+**Submission**:
+The moment a pending transfer is handed to its rail; the customer account is debited and the hold released.
+_Avoid_: Posting, execution, dispatch
+
+**Settled**:
+A submitted transfer the rail has paid out to the beneficiary.
+_Avoid_: Completed, done, cleared
+
+**Cancellation**:
+The customer withdrawing a transfer while it is still pending; no money moves.
+_Avoid_: Void, reversal
+
+**Rejection**:
+The rail refusing a submitted transfer before settling it; amount and fee go back to the customer.
+_Avoid_: Decline, failure, bounce
+
+**Return**:
+An ACH transfer coming back after settlement because the beneficiary's bank could not apply it; amount and fee go back to the customer. Card transfers are never returned.
+_Avoid_: Reversal, refund, chargeback
+
+**Rail simulator**:
+The fictional stand-in for the rails that submits, settles, rejects and returns transfers when its clock advances.
+_Avoid_: Mock rail, rail stub, scheduler
+
+**Business date**:
+The New York calendar date a moment belongs to; ACH only moves on business dates, which exclude weekends and the fictional holiday calendar.
+_Avoid_: Value date, posting date
+
+**Fee schedule**:
+A versioned, immutable set of fee rules, one per rail; a transfer's fee is computed once from the schedule in force when it is requested.
+_Avoid_: Price list, tariff, pricing
+
+**Fee quote**:
+A preview of the fee a transfer would be charged, computed exactly as at request time but pinning nothing.
+_Avoid_: Estimate, fee preview (in the contract)
+
+**Idempotency key**:
+A client-chosen key that makes repeating a command return the first outcome instead of acting twice.
+_Avoid_: Request id, dedupe key
 
 ### Risk
 
 **Inline risk check**:
-The cheap rules evaluated synchronously when a transfer is requested.
+The cheap rules evaluated synchronously when a transfer is requested; the only one is the daily limit.
 _Avoid_: Risk engine (ambiguous)
 
-**Risk rescreen**:
-The batch evaluation of the heavier risk rules over transfer history.
-_Avoid_: Risk engine (ambiguous), batch scoring
+**Daily limit**:
+The most a customer account may send in transfer amounts (fees excluded) per calendar day in New York time, across all rails; cancelled and rejected transfers give their amount back.
+_Avoid_: Velocity limit, spending cap
+
+### Event sourcing
+
+**Event**:
+An immutable, versioned fact appended to a stream; the source of truth for everything else.
+_Avoid_: Message, log entry, record
+
+**Stream**:
+The ordered events of one customer, customer account or transfer.
+_Avoid_: Aggregate log, topic, channel
+
+**Projection**:
+A read model derived only from events, such as balances or the transfers list.
+_Avoid_: View, read table, cache
+
+**Projection rebuild**:
+Recomputing projections from scratch by replaying the whole event log.
+_Avoid_: Reindex, migration, backfill
+
+**Replay engine**:
+The component that performs a projection rebuild; the only part of the system with a Rust implementation.
+_Avoid_: Rebuilder, Rust engine (ambiguous)
 
 ### Comparison
 
 **Backend**:
 One of the two interchangeable implementations of the same contract: ledger-py, or ledger-py-rust.
 _Avoid_: Server, service, implementation
+
+**Golden corpus**:
+A seeded, generated set of scenarios whose expected outputs are committed and which both backends must reproduce exactly.
+_Avoid_: Fixtures, test data, snapshot
+
+**Bench dataset**:
+A large generated event log (1M or 10M events) used only to time projection rebuilds.
+_Avoid_: Golden corpus (different purpose), load data
+
+**Demo seed**:
+A small hand-written set of customers, accounts and transfers that shows every transfer status in the frontend.
+_Avoid_: Fixtures, sample data, golden corpus
+
+**Bench run**:
+One recorded comparison of both backends across all scenarios, with its environment, raw runs and verdicts.
+_Avoid_: Benchmark (as a noun for one run), test run
+
+**Verdict**:
+The outcome of comparing a metric between backends: no difference, faster, slower or inconclusive.
+_Avoid_: Result, score, winner
 
 **Golden test**:
 A test asserting that both backends produce byte-identical outputs from the same seeded inputs.
