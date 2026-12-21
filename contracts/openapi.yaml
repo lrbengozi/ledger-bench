@@ -25,8 +25,10 @@ info:
     does not exist are 422 `validation-failed` with a pointer, not stored.
     Path parameters that do not exist are 404 `not-found`.
 
-    **Card numbers** are accepted in full and stored on events (fictional data);
-    responses show only `card_last4`.
+    **Card numbers** are accepted in full on `POST /transfers` and used only
+    in memory: they are never stored (not on events, projections, the
+    idempotency row, logs or spans). Events keep `card_last4` plus a keyed
+    HMAC-SHA256 fingerprint; responses show only `card_last4`.
 
     **CORS:** each backend allows the origins in `LEDGER_CORS_ORIGINS`
     (default `http://localhost:5173`), allows the `Idempotency-Key` and
@@ -581,7 +583,7 @@ components:
         card_number:
           type: string
           pattern: '^[0-9]{12,19}$'
-          description: 'Scripted outcome: ending 0002 → rejected; anything else settles.'
+          description: 'Used in memory only and never stored. Scripted outcome: ending 0002 → rejected; anything else settles.'
     CardBeneficiaryMasked:
       type: object
       additionalProperties: false

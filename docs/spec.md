@@ -42,6 +42,7 @@ contracts/
     common.schema.json               shared $defs (uuid, timestamp, entry, posting, beneficiary…)
     <Type>.v<N>.schema.json          one per event type and schema version (13 types at v1)
     upcast-fixtures/<Type>/v<N>-to-v<N+1>.json   empty until a v2 exists
+    examples/samples.json            sample stored events (validated by contract lint)
   fee-schedules/
     <version>.json                   immutable published schedules (2026-12-01)
     test-vectors.json                fee function vectors
@@ -109,6 +110,7 @@ Further event conventions _(decided in spec)_:
 - **Due times** are stored on events: `expected_submission_at`, `expected_settlement_at` and `expected_return_at`.
 - **`TransferRejected.reason`** is `rail_rejected`.
 - **Metadata:** `correlation_id` is required; `causation_id` and `idempotency_key` are nullable.
+- **Card beneficiaries never carry the card number** (decided by the user). Events keep only `card_last4`, `card_fingerprint` (lower-case hex HMAC-SHA256 of the number's digits) and `card_fingerprint_key_id`, and the schema rejects a `card_number` field. Sample events live in `contracts/events/examples/samples.json` and are validated by contract lint.
 
 Semantics are in the ledger-py spec §3, §5 and §6.
 
@@ -127,6 +129,7 @@ Goldens are the referee (ADR 0005). Each backend proves, at its pinned ledger-be
   - daily-limit and insufficient-funds refusals, and idempotent retries;
   - amounts on every fee boundary (at least the `test-vectors.json` amounts);
   - ticks across a weekend and a holiday, and requests at 15:59:59.999999 and 16:00:00.000000 ET.
+- **Card numbers in goldens:** command scripts (`script.jsonl`) carry fictional test card numbers as inputs, because they replay API requests. The event logs and dumps never contain them. Fingerprints are made with the published test key `golden-v1`, so goldens reproduce anywhere.
 - The golden clock starts at `2027-01-04T14:00:00.000000Z` (after the fee schedule's `effective_from`) _(decided in spec)_.
 - Commands run **sequentially** (#13). Concurrent duplicates are tested in the backend repos for outcome, never byte-compared.
 
@@ -387,7 +390,7 @@ GitHub Actions on Ubuntu runners, with a Postgres 17 service container.
 
   It checks out ledger-bench at the ref, installs the artifact, applies the migrations, and runs §4.2 steps 1–5.
 - **Required checks in ledger-bench:**
-  - contract lint (Redocly OpenAPI lint + JSON Schema meta-validation of everything under `contracts/`, and validation of the fee schedules and test vectors);
+  - contract lint: Redocly OpenAPI lint; JSON Schema meta-validation of everything under `contracts/`; validation of the fee schedules, the test vectors and the sample events; and a check that no event schema or sample contains a `card_number`;
   - **goldens reproduce** (§4.5);
   - frontend typecheck and build;
   - `ledger_bench` unit tests (generator determinism, stats).
@@ -430,6 +433,7 @@ The map left these open. The user decided some of them and delegated the rest to
 | OQ-S1 | `TransferReturned` references the return entry by `entry_id`; money moves only in `AccountCredited{return}` | user |
 | OQ-S12 | A separate worker process; one rebuild at a time; second request 409 (ADR 0006) | user |
 | OQ-S14 | CORS from `LEDGER_CORS_ORIGINS` (default `http://localhost:5173`) | user |
+| OQ-S13 (revised) | Card numbers are never stored on events: `card_last4` + an HMAC-SHA256 fingerprint + key id; the first decision (full numbers on events) is withdrawn | user |
 | §14 drafts | All accepted: request/response bodies, `/v1` for every path, beneficiary patterns (no ABA/Luhn checksum), `security: []`, the internal-code naming, nullable metadata, `effective_from` at midnight New York, the holiday observance rule, the results metric keys | spec |
 
 **Still open:** nothing. The one-way door is the v1 event contract (see the ledger-py spec §17).
