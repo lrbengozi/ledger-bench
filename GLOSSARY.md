@@ -168,6 +168,26 @@ _Avoid_: Rebuilder, Rust engine (ambiguous)
 One of the two interchangeable implementations of the same contract: ledger-py, or ledger-py-rust.
 _Avoid_: Server, service, implementation
 
+**Golden corpus**:
+A seeded, generated set of scenarios whose expected outputs are committed and which both backends must reproduce exactly.
+_Avoid_: Fixtures, test data, snapshot
+
+**Bench dataset**:
+A large generated event log (1M or 10M events) used only to time projection rebuilds.
+_Avoid_: Golden corpus (different purpose), load data
+
+**Demo seed**:
+A small hand-written set of customers, accounts and transfers that shows every transfer status in the frontend.
+_Avoid_: Fixtures, sample data, golden corpus
+
+**Bench run**:
+One recorded comparison of both backends across all scenarios, with its environment, raw runs and verdicts.
+_Avoid_: Benchmark (as a noun for one run), test run
+
+**Verdict**:
+The outcome of comparing a metric between backends: no difference, faster, slower or inconclusive.
+_Avoid_: Result, score, winner
+
 **Golden test**:
 A test asserting that both backends produce byte-identical outputs from the same seeded inputs.
 _Avoid_: Snapshot test, parity test
