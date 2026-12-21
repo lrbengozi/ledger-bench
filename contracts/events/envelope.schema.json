@@ -1,0 +1,307 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://ledger-bench.example/contracts/events/envelope.schema.json",
+  "title": "Event envelope",
+  "description": "Every stored event. `data` is validated separately against <type>.v<schema_version>.schema.json. global_position is assigned by the store on append and is read-side only; recorded_at is store time and is excluded from golden comparison.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "event_id",
+    "stream_id",
+    "stream_version",
+    "type",
+    "schema_version",
+    "occurred_at",
+    "metadata",
+    "data"
+  ],
+  "properties": {
+    "event_id": {
+      "$ref": "common.schema.json#/$defs/uuid"
+    },
+    "stream_id": {
+      "type": "string",
+      "pattern": "^(customer|account|transfer)-[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+    },
+    "stream_version": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "global_position": {
+      "type": "integer",
+      "minimum": 1,
+      "description": "Read side only; absent on the written payload."
+    },
+    "type": {
+      "enum": [
+        "CustomerRegistered",
+        "AccountOpened",
+        "DepositReceived",
+        "HoldPlaced",
+        "HoldReleased",
+        "AccountDebited",
+        "AccountCredited",
+        "TransferRequested",
+        "TransferCancelled",
+        "TransferSubmitted",
+        "TransferRejected",
+        "TransferSettled",
+        "TransferReturned"
+      ]
+    },
+    "schema_version": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "occurred_at": {
+      "$ref": "common.schema.json#/$defs/timestamp"
+    },
+    "recorded_at": {
+      "$ref": "common.schema.json#/$defs/timestamp"
+    },
+    "metadata": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "correlation_id",
+        "causation_id",
+        "idempotency_key"
+      ],
+      "properties": {
+        "correlation_id": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "causation_id": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "idempotency_key": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "minLength": 1,
+          "maxLength": 255
+        }
+      }
+    },
+    "data": {
+      "type": "object"
+    }
+  },
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "type": {
+            "const": "CustomerRegistered"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "stream_id": {
+            "pattern": "^customer-"
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "type": {
+            "const": "AccountOpened"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "stream_id": {
+            "pattern": "^account-"
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "type": {
+            "const": "DepositReceived"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "stream_id": {
+            "pattern": "^account-"
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "type": {
+            "const": "HoldPlaced"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "stream_id": {
+            "pattern": "^account-"
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "type": {
+            "const": "HoldReleased"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "stream_id": {
+            "pattern": "^account-"
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "type": {
+            "const": "AccountDebited"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "stream_id": {
+            "pattern": "^account-"
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "type": {
+            "const": "AccountCredited"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "stream_id": {
+            "pattern": "^account-"
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "type": {
+            "const": "TransferRequested"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "stream_id": {
+            "pattern": "^transfer-"
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "type": {
+            "const": "TransferCancelled"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "stream_id": {
+            "pattern": "^transfer-"
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "type": {
+            "const": "TransferSubmitted"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "stream_id": {
+            "pattern": "^transfer-"
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "type": {
+            "const": "TransferRejected"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "stream_id": {
+            "pattern": "^transfer-"
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "type": {
+            "const": "TransferSettled"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "stream_id": {
+            "pattern": "^transfer-"
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "type": {
+            "const": "TransferReturned"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "stream_id": {
+            "pattern": "^transfer-"
+          }
+        }
+      }
+    }
+  ]
+}

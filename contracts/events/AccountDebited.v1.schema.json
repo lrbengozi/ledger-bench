@@ -1,0 +1,26 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://ledger-bench.example/contracts/events/AccountDebited.v1.schema.json",
+  "title": "AccountDebited v1 (data)",
+  "description": "Stream: account. Submission: DR customer (amount + fee) / CR CLEARING:<RAIL>:USD (amount) / CR FEE_REVENUE:USD (fee). The hold named by released_hold (= transfer_id) is released in the same event.",
+  "x-stream": "account",
+  "x-schema-version": 1,
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "transfer_id",
+    "entry",
+    "released_hold"
+  ],
+  "properties": {
+    "transfer_id": {
+      "$ref": "common.schema.json#/$defs/uuid"
+    },
+    "entry": {
+      "$ref": "common.schema.json#/$defs/entry"
+    },
+    "released_hold": {
+      "$ref": "common.schema.json#/$defs/uuid"
+    }
+  }
+}

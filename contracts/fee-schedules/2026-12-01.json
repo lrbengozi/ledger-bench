@@ -1,0 +1,26 @@
+{
+  "$schema": "../fee-schedule.schema.json",
+  "version": "2026-12-01",
+  "effective_from": "2026-12-01T05:00:00.000000Z",
+  "currency": "USD",
+  "rules": {
+    "ACH_STANDARD": {
+      "fixed": 25,
+      "bps": null,
+      "min": null,
+      "max": null,
+      "min_amount": 1,
+      "max_amount": 2500000000,
+      "refund_fee_on_return_or_rejection": true
+    },
+    "CARD_PUSH": {
+      "fixed": null,
+      "bps": 150,
+      "min": 50,
+      "max": 1500,
+      "min_amount": 50,
+      "max_amount": 5000000,
+      "refund_fee_on_return_or_rejection": true
+    }
+  }
+}

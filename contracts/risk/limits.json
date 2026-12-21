@@ -1,0 +1,5 @@
+{
+  "$comment": "Inline risk check configuration. daily_limit is copied onto AccountOpened when an account is opened, so replay never reads this file (ADR 0002). Per-account overrides are out of scope.",
+  "currency": "USD",
+  "daily_limit": 1000000
+}

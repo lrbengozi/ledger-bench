@@ -1,0 +1,24 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://ledger-bench.example/contracts/events/CustomerRegistered.v1.schema.json",
+  "title": "CustomerRegistered v1 (data)",
+  "description": "Stream: customer. A customer was registered.",
+  "x-stream": "customer",
+  "x-schema-version": 1,
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "customer_id",
+    "display_name"
+  ],
+  "properties": {
+    "customer_id": {
+      "$ref": "common.schema.json#/$defs/uuid"
+    },
+    "display_name": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 140
+    }
+  }
+}

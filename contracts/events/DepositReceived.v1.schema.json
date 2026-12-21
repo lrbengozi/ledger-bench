@@ -1,0 +1,30 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://ledger-bench.example/contracts/events/DepositReceived.v1.schema.json",
+  "title": "DepositReceived v1 (data)",
+  "description": "Stream: account. An inbound ACH credit posted at once: DR SETTLEMENT:ACH:USD / CR customer account.",
+  "x-stream": "account",
+  "x-schema-version": 1,
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "deposit_id",
+    "amount",
+    "rail",
+    "entry"
+  ],
+  "properties": {
+    "deposit_id": {
+      "$ref": "common.schema.json#/$defs/uuid"
+    },
+    "amount": {
+      "$ref": "common.schema.json#/$defs/cents"
+    },
+    "rail": {
+      "const": "ACH_STANDARD"
+    },
+    "entry": {
+      "$ref": "common.schema.json#/$defs/entry"
+    }
+  }
+}

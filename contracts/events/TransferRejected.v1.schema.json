@@ -1,0 +1,24 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://ledger-bench.example/contracts/events/TransferRejected.v1.schema.json",
+  "title": "TransferRejected v1 (data)",
+  "description": "Stream: transfer. The rail refused a Submitted transfer before settling it. The money movement is on the account stream (AccountCredited rejection + fee_refund).",
+  "x-stream": "transfer",
+  "x-schema-version": 1,
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "transfer_id",
+    "reason"
+  ],
+  "properties": {
+    "transfer_id": {
+      "$ref": "common.schema.json#/$defs/uuid"
+    },
+    "reason": {
+      "type": "string",
+      "minLength": 1,
+      "description": "Value set not fixed by the map; see spec open questions."
+    }
+  }
+}

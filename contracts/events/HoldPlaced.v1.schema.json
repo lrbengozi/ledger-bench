@@ -1,0 +1,30 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://ledger-bench.example/contracts/events/HoldPlaced.v1.schema.json",
+  "title": "HoldPlaced v1 (data)",
+  "description": "Stream: account. A hold for amount + fee placed when a transfer is requested. The hold id is the transfer id. limit_date is the America/New_York date of the request; transfer_amount (fees excluded) counts toward the daily limit on that date.",
+  "x-stream": "account",
+  "x-schema-version": 1,
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "transfer_id",
+    "amount",
+    "transfer_amount",
+    "limit_date"
+  ],
+  "properties": {
+    "transfer_id": {
+      "$ref": "common.schema.json#/$defs/uuid"
+    },
+    "amount": {
+      "$ref": "common.schema.json#/$defs/cents"
+    },
+    "transfer_amount": {
+      "$ref": "common.schema.json#/$defs/cents"
+    },
+    "limit_date": {
+      "$ref": "common.schema.json#/$defs/date"
+    }
+  }
+}
